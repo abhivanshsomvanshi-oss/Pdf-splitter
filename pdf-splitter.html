@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>PDF Splitter</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d1117">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<style>
+  :root{
+    --bg:#0d1117;
+    --panel:#151b23;
+    --panel2:#1c2531;
+    --border:#2a333f;
+    --text:#e6edf3;
+    --muted:#8b98a5;
+    --accent:#3fb950;
+    --accent-dim:#2ea043;
+    --danger:#f85149;
+    --mono:'SF Mono',Consolas,Menlo,monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;}
+  .wrap{max-width:640px;margin:0 auto;padding:20px 16px 80px;}
+  h1{font-size:20px;font-weight:700;margin:4px 0 2px;letter-spacing:-0.01em;}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 20px;}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:14px;
+    padding:16px;margin-bottom:14px;}
+  .drop{border:1.5px dashed var(--border);border-radius:12px;padding:28px 16px;
+    text-align:center;cursor:pointer;transition:border-color .15s,background .15s;}
+  .drop:active{background:var(--panel2);}
+  .drop.has-file{border-color:var(--accent-dim);}
+  .drop input{display:none;}
+  .drop-icon{font-size:28px;margin-bottom:8px;}
+  .drop-label{font-size:14px;color:var(--muted);}
+  .filemeta{margin-top:12px;font-size:13px;color:var(--muted);line-height:1.6;}
+  .filemeta b{color:var(--text);}
+  .filemeta .warn{color:#d29922;}
+  label.field-label{display:block;font-size:12px;color:var(--muted);
+    text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px;}
+  textarea, input[type=text]{width:100%;background:var(--panel2);border:1px solid var(--border);
+    border-radius:10px;color:var(--text);font-family:var(--mono);font-size:14px;
+    padding:11px 12px;resize:vertical;}
+  textarea{min-height:64px;}
+  .hint{font-size:12px;color:var(--muted);margin-top:6px;}
+  .rangebar{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;}
+  .rangebar button{flex:1;min-width:120px;}
+  button{font-family:inherit;font-size:14px;font-weight:600;border-radius:10px;
+    border:1px solid var(--border);background:var(--panel2);color:var(--text);
+    padding:10px 14px;cursor:pointer;}
+  button:active{transform:scale(0.98);}
+  button.primary{background:var(--accent-dim);border-color:var(--accent-dim);color:#04170a;width:100%;
+    padding:14px;font-size:15px;margin-top:6px;}
+  button.primary:disabled{background:var(--panel2);color:var(--muted);border-color:var(--border);}
+  button.ghost{background:transparent;}
+  .preview{margin-top:10px;font-size:13px;}
+  .preview .row{display:flex;justify-content:space-between;padding:7px 0;
+    border-bottom:1px solid var(--border);color:var(--muted);}
+  .preview .row:last-child{border-bottom:none;}
+  .preview .row b{color:var(--text);font-weight:600;}
+  .preview .row.bad{color:var(--danger);}
+  #log{margin-top:14px;}
+  .part-status{display:flex;align-items:center;justify-content:space-between;
+    background:var(--panel2);border:1px solid var(--border);border-radius:10px;
+    padding:10px 12px;margin-bottom:8px;font-size:13px;}
+  .part-status .name{font-family:var(--mono);}
+  .part-status .state{color:var(--muted);font-size:12px;}
+  .part-status.done{border-color:var(--accent-dim);}
+  .part-status.done .state{color:var(--accent);}
+  .part-status a{color:var(--accent);text-decoration:none;font-weight:600;font-size:12px;}
+  .progress-outer{height:4px;background:var(--border);border-radius:2px;overflow:hidden;margin-top:8px;}
+  .progress-inner{height:100%;background:var(--accent-dim);width:0%;transition:width .2s;}
+  footer{text-align:center;color:var(--muted);font-size:11px;margin-top:24px;}
+  .badge{display:inline-block;background:var(--panel2);border:1px solid var(--border);
+    border-radius:6px;padding:2px 7px;font-size:11px;color:var(--muted);margin-right:6px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📄 PDF Splitter</h1>
+  <p class="sub">Split a large PDF into custom page-range parts — fully on-device, nothing uploaded.</p>
+
+  <div class="card">
+    <label class="drop" id="dropZone">
+      <div class="drop-icon">📎</div>
+      <div class="drop-label" id="dropLabel">Tap to choose a PDF</div>
+      <input type="file" id="fileInput" accept="application/pdf">
+    </label>
+    <div class="filemeta" id="fileMeta"></div>
+  </div>
+
+  <div class="card" id="rangeCard" style="display:none;">
+    <label class="field-label">Page ranges (one part each)</label>
+    <textarea id="rangesInput" placeholder="e.g. 1-45, 46-120, 121-250"></textarea>
+    <div class="hint">Comma-separated. Each range = one output PDF. Ranges are inclusive and 1-indexed.</div>
+    <div class="rangebar">
+      <button id="btnEqual3">Split into 3 equal</button>
+      <button id="btnEqual5">Split into 5 equal</button>
+      <button id="btnEvery50">Every 50 pages</button>
+    </div>
+    <div class="preview" id="preview"></div>
+  </div>
+
+  <button class="primary" id="btnSplit" disabled>Load a PDF first</button>
+
+  <div id="log"></div>
+
+  <footer>Runs entirely in your browser. Very large files (1GB+) depend on your device's available memory — close other tabs/apps for best results.</footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script>
+const dropZone = document.getElementById('dropZone');
+const dropLabel = document.getElementById('dropLabel');
+const fileInput = document.getElementById('fileInput');
+const fileMeta = document.getElementById('fileMeta');
+const rangeCard = document.getElementById('rangeCard');
+const rangesInput = document.getElementById('rangesInput');
+const preview = document.getElementById('preview');
+const btnSplit = document.getElementById('btnSplit');
+const log = document.getElementById('log');
+
+let srcBytes = null;   // ArrayBuffer of the loaded file
+let srcDoc = null;     // pdf-lib document (loaded once)
+let totalPages = 0;
+let baseName = 'document';
+
+dropZone.addEventListener('click', (e) => {}); // native label behavior opens picker
+
+fileInput.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+    fileMeta.innerHTML = '<span class="warn">That doesn\'t look like a PDF.</span>';
+    return;
+  }
+  baseName = file.name.replace(/\.pdf$/i, '');
+  dropZone.classList.add('has-file');
+  dropLabel.textContent = file.name;
+  const sizeMB = (file.size / (1024*1024)).toFixed(1);
+  const sizeGB = (file.size / (1024*1024*1024));
+  let warn = '';
+  if (sizeGB > 1.5) warn = '<div class="warn">Large file — loading may take a while and could fail on low-memory devices.</div>';
+  fileMeta.innerHTML = `<b>${file.name}</b> — ${sizeMB} MB${warn}<div id="loadStatus">Reading file…</div>`;
+  btnSplit.disabled = true;
+  btnSplit.textContent = 'Reading file…';
+
+  try {
+    srcBytes = await file.arrayBuffer();
+    document.getElementById('loadStatus').textContent = 'Parsing PDF structure…';
+    srcDoc = await PDFLib.PDFDocument.load(srcBytes, { ignoreEncryption: true, updateMetadata: false });
+    totalPages = srcDoc.getPageCount();
+    document.getElementById('loadStatus').innerHTML =
+      `<span style="color:#3fb950">Loaded — ${totalPages} pages</span>`;
+    rangeCard.style.display = 'block';
+    rangesInput.value = suggestDefaultRanges(totalPages);
+    renderPreview();
+    btnSplit.disabled = false;
+    btnSplit.textContent = 'Split PDF';
+  } catch (err) {
+    console.error(err);
+    document.getElementById('loadStatus').innerHTML =
+      `<span style="color:#f85149">Failed to load: ${err.message || err}. File may be too large for this device's memory, corrupted, or password-protected.</span>`;
+    btnSplit.disabled = true;
+    btnSplit.textContent = 'Load a PDF first';
+  }
+});
+
+function suggestDefaultRanges(n) {
+  if (n <= 60) return `1-${n}`;
+  const chunk = 50;
+  const parts = [];
+  for (let start = 1; start <= n; start += chunk) {
+    const end = Math.min(start + chunk - 1, n);
+    parts.push(`${start}-${end}`);
+  }
+  return parts.join(', ');
+}
+
+document.getElementById('btnEqual3').addEventListener('click', () => setEqualParts(3));
+document.getElementById('btnEqual5').addEventListener('click', () => setEqualParts(5));
+document.getElementById('btnEvery50').addEventListener('click', () => {
+  rangesInput.value = suggestDefaultRangesCustom(totalPages, 50);
+  renderPreview();
+});
+function suggestDefaultRangesCustom(n, chunk) {
+  const parts = [];
+  for (let start = 1; start <= n; start += chunk) {
+    const end = Math.min(start + chunk - 1, n);
+    parts.push(`${start}-${end}`);
+  }
+  return parts.join(', ');
+}
+function setEqualParts(count) {
+  if (!totalPages) return;
+  const per = Math.ceil(totalPages / count);
+  rangesInput.value = suggestDefaultRangesCustom(totalPages, per);
+  renderPreview();
+}
+
+rangesInput.addEventListener('input', renderPreview);
+
+function parseRanges(str, maxPage) {
+  const parts = str.split(',').map(s => s.trim()).filter(Boolean);
+  const results = [];
+  for (const p of parts) {
+    const m = p.match(/^(\d+)\s*-\s*(\d+)$/) || p.match(/^(\d+)$/);
+    if (!m) { results.push({ raw: p, error: 'Invalid format' }); continue; }
+    const start = parseInt(m[1], 10);
+    const end = m[2] ? parseInt(m[2], 10) : start;
+    if (start < 1 || end < start) { results.push({ raw: p, error: 'Invalid range' }); continue; }
+    if (end > maxPage) { results.push({ raw: p, error: `Exceeds ${maxPage} pages` }); continue; }
+    results.push({ raw: p, start, end });
+  }
+  return results;
+}
+
+function renderPreview() {
+  if (!totalPages) return;
+  const parsed = parseRanges(rangesInput.value, totalPages);
+  preview.innerHTML = parsed.map((r, i) => {
+    if (r.error) return `<div class="row bad">Part ${i+1}: "${r.raw}" — ${r.error}</div>`;
+    const count = r.end - r.start + 1;
+    return `<div class="row"><span>Part ${i+1} <b>(p${r.start}–${r.end})</b></span><span>${count} pages</span></div>`;
+  }).join('');
+  const hasError = parsed.some(r => r.error) || parsed.length === 0;
+  btnSplit.disabled = hasError;
+}
+
+btnSplit.addEventListener('click', async () => {
+  const parsed = parseRanges(rangesInput.value, totalPages).filter(r => !r.error);
+  if (!parsed.length) return;
+  btnSplit.disabled = true;
+  btnSplit.textContent = 'Splitting…';
+  log.innerHTML = '';
+
+  for (let i = 0; i < parsed.length; i++) {
+    const r = parsed[i];
+    const statusEl = document.createElement('div');
+    statusEl.className = 'part-status';
+    statusEl.innerHTML = `<span class="name">Part ${i+1} (p${r.start}-${r.end})</span><span class="state">Processing…</span>`;
+    log.appendChild(statusEl);
+
+    try {
+      const outDoc = await PDFLib.PDFDocument.create();
+      const indices = [];
+      for (let p = r.start; p <= r.end; p++) indices.push(p - 1);
+      const copied = await outDoc.copyPages(srcDoc, indices);
+      copied.forEach(pg => outDoc.addPage(pg));
+      const outBytes = await outDoc.save();
+      const blob = new Blob([outBytes], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const fname = `${baseName}_p${r.start}-${r.end}.pdf`;
+      const sizeMB = (blob.size / (1024*1024)).toFixed(1);
+
+      statusEl.className = 'part-status done';
+      statusEl.innerHTML = `<span class="name">${fname}</span>` +
+        `<span><span class="state">${sizeMB} MB</span> &nbsp;<a href="${url}" download="${fname}">Download</a></span>`;
+    } catch (err) {
+      console.error(err);
+      statusEl.innerHTML = `<span class="name">Part ${i+1}</span><span class="state" style="color:#f85149">Failed: ${err.message || err}</span>`;
+    }
+    // brief yield so UI updates between parts
+    await new Promise(res => setTimeout(res, 30));
+  }
+
+  btnSplit.disabled = false;
+  btnSplit.textContent = 'Split again';
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(err => console.error('SW registration failed:', err));
+  });
+}
+</script>
+</body>
+</html>
